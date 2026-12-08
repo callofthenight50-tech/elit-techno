@@ -126,6 +126,44 @@ mongoose.connect(process.env.MONGODB_URI)
 
 const PORT = process.env.PORT || 3000;
 
+
+// Официальный курс USD от Центрального банка Узбекистана
+let cachedUsdRate = null;
+let cachedRateDate = null;
+
+app.get('/api/exchange-rate', async (req, res) => {
+    try {
+        const response = await fetch(
+            'https://cbu.uz/ru/arkhiv-kursov-valyut/json/USD/'
+        );
+        if (!response.ok) throw new Error('CBU request failed');
+
+        const data = await response.json();
+        const usd = Array.isArray(data)
+            ? data.find(item => item.Ccy === 'USD')
+            : null;
+
+        const rate = Number(usd?.Rate);
+        if (!Number.isFinite(rate) || rate <= 0) {
+            throw new Error('Invalid USD rate');
+        }
+
+        cachedUsdRate = rate;
+        cachedRateDate = usd.Date || null;
+
+        res.json({ rate: cachedUsdRate, date: cachedRateDate, source: 'CBU' });
+    } catch (err) {
+        if (cachedUsdRate) {
+            return res.json({
+                rate: cachedUsdRate,
+                date: cachedRateDate,
+                source: 'CBU-cache'
+            });
+        }
+        res.status(503).json({ error: 'Exchange rate temporarily unavailable' });
+    }
+});
+
 app.listen(PORT, '0.0.0.0', () => {
     console.log(`Elit-Techno server running on port ${PORT}`);
 });

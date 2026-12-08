@@ -417,7 +417,37 @@ Object.assign(translations.uz,{quickCategoriesTitle:'Mashhur toifalar',quickCate
 Object.assign(translations.en,{quickCategoriesTitle:'Popular categories',quickCategoriesDesc:'Find the type of technology you need',featuredTitle:'Popular products',featuredDesc:'A selection from our catalog',reviewsLabel:'Reviews',ordersLabel:'Orders',galleryLabel:'Product photos',reviewsTitle:'Customer reviews',reviewsEmpty:'Reviews will appear after the order and review system is connected. No ratings are fabricated.',priceDisclaimer:'The price is indicative for this demo catalog.',catCleaning:'Vacuum cleaners & cleaning',details:'View details',backCatalog:'Back to catalog',overview:'Product overview',specifications:'Specifications',warrantyTitle:'Warranty & service',warrantyText:'Warranty terms and service period will be confirmed by the seller when the order is reviewed.',deliveryTitle:'Delivery',deliveryText:'Delivery time and cost will be agreed with the manager after the request is submitted.',returnsTitle:'Returns & support',returnsText:'Return and exchange conditions will be provided before the order is confirmed.',relatedTitle:'Similar products',recommendedTitle:'You may also like',buyNow:'Buy now',detailNote:'Images and prices in this demo catalog are indicative. Exact package contents, availability and warranty terms will be confirmed by a manager.',detailIntro:'A concise model overview and key information to help compare options before purchase.'});
 let lang=localStorage.getItem('et_lang')||'ru',currency='UZS',brandFilter='all',cart=JSON.parse(localStorage.getItem('et_cart')||'{}');
 const t=k=>translations[lang][k]||k;
-const fmt=n=>currency==='UZS'?new Intl.NumberFormat('ru-RU').format(n)+' сум':'$'+(n/12500).toLocaleString('en-US',{maximumFractionDigits:0});
+let usdRate = 12500;
+
+const fmt = n => currency === 'UZS'
+    ? new Intl.NumberFormat('ru-RU').format(n) + ' сум'
+    : '$' + (n / usdRate).toLocaleString('en-US', {maximumFractionDigits: 0});
+
+async function loadExchangeRate() {
+    try {
+        const response = await fetch(API_URL + '/api/exchange-rate');
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+
+        const data = await response.json();
+        const rate = Number(data.rate);
+        if (!Number.isFinite(rate) || rate <= 0) throw new Error('Некорректный курс');
+
+        usdRate = rate;
+        console.log('Курс USD обновлён:', usdRate, data.date);
+
+        if (currency === 'USD') {
+            renderProducts();
+            renderFeatured();
+            if (currentProductId) renderProductPage(currentProductId);
+            if (currentScreen === 'cart') renderCartScreen();
+            if (currentScreen === 'profile') renderProfileScreen();
+        }
+    } catch (error) {
+        console.warn('Не удалось обновить курс USD. Используется резервный курс:', error);
+    }
+}
+
+loadExchangeRate();
 function toast(s){let el=document.getElementById('toast');el.textContent=s;el.style.display='block';setTimeout(()=>el.style.display='none',2800)}
 function renderBrands(){let brands=[t('allBrands'),'Samsung','Apple','Xiaomi','LG','ASUS','Acer','Lenovo','Philips','Sonifer','Artel','Bosch','Tefal','POCO','Honor','HP','Dreame','Deerma'];document.getElementById('brandButtons').innerHTML=brands.map(b=>`<button class="brand ${brandFilter===(b===t('allBrands')?'all':b)?'active':''}" onclick="setBrand('${b===t('allBrands')?'all':b}')">${b}</button>`).join('')}
 function setBrand(b){brandFilter=b;renderBrands();renderProducts();document.getElementById('catalog').scrollIntoView({behavior:'smooth'})}

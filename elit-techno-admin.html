@@ -25,7 +25,19 @@
 <section class="panel" id="productManager" style="display:none;margin-top:18px">
  <div class="panelhead"><h2>Фотографии товаров</h2><span id="productCount">Каталог</span></div>
  <div style="padding:22px">
-  <div class="field"><label for="productSelect">Выберите товар</label><select id="productSelect" class="search" style="width:100%;padding:12px" onchange="renderProductEditor()"></select></div>
+  <div class="field"><label for="productSelect">Выберите товар</label><select id="productSelect" class="search" style="width:100%;padding:12px" onchange="selectExistingProduct()"></select></div>
+  <h3>Данные товара</h3>
+  <div class="field"><label>Бренд</label><input id="editBrand" class="search" style="width:100%;padding:12px"></div>
+  <div class="field"><label>Название</label><input id="editName" class="search" style="width:100%;padding:12px"></div>
+  <div class="field"><label>Категория</label><input id="editCat" class="search" style="width:100%;padding:12px"></div>
+  <div class="field"><label>Цена (сум)</label><input id="editPrice" type="number" min="1" class="search" style="width:100%;padding:12px"></div>
+  <div class="field"><label>Характеристики</label><textarea id="editSpec" class="search" style="width:100%;padding:12px"></textarea></div>
+  <div class="field"><label>Ссылка на изображение</label><input id="editImage" class="search" style="width:100%;padding:12px" placeholder="https://..."></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin:16px 0">
+   <button class="btn" type="button" onclick="saveProductDetails()">Сохранить данные</button>
+   <button class="btn" type="button" onclick="beginNewProduct()">＋ Новый товар</button>
+   <button class="btn" type="button" style="background:#7c2930" onclick="deleteProduct()">Удалить товар</button>
+  </div>
   <div class="field"><label for="productPhotos">Добавить фотографии (можно выбрать несколько)</label><input id="productPhotos" type="file" accept="image/*" multiple class="search" style="width:100%;padding:12px" onchange="previewNewPhotos(event)"><small style="color:#818792">Поддерживаются JPG, PNG и WebP. Фотографии будут уменьшены перед сохранением.</small></div>
   <div id="newPhotoPreview" style="display:flex;gap:9px;flex-wrap:wrap;margin:12px 0"></div>
   <h3 style="font-size:13px;margin:20px 0 10px">Текущая галерея</h3>
@@ -106,8 +118,12 @@ async function loadProductOptions(){
         if(!response.ok)throw new Error('Ошибка сервера');
         catalogCache=await response.json();
 
-        let base=adminProductSeed;
-        let merged=base.map(p=>({...p,...(catalogCache.find(x=>x.id===p.id)||{})}));
+        const byId=new Map(adminProductSeed.map(p=>[Number(p.id),{...p}]));
+        catalogCache.forEach(p=>{
+            const id=Number(p.id);
+            if(Number.isFinite(id))byId.set(id,{...(byId.get(id)||{}),...p});
+        });
+        let merged=[...byId.values()].sort((a,b)=>Number(a.id)-Number(b.id));
 
         const sel=document.getElementById('productSelect');
         const previous=sel.value;
@@ -123,7 +139,18 @@ async function loadProductOptions(){
     }
 }
 function currentAdminProduct(){const id=Number(document.getElementById('productSelect').value);let saved=getCatalog();let p=saved.find(x=>x.id===id);if(p)return p;return adminProductSeed.find(x=>x.id===id)||null}
-function renderProductEditor(){const p=currentAdminProduct();const host=document.getElementById('savedPhotoPreview');if(!p){host.innerHTML='<div class="empty">Каталог пока не передан в админ-панель. Откройте магазин и админку с одного адреса после запуска.</div>';return;}const imgs=Array.isArray(p.images)&&p.images.length?p.images:[p.img].filter(Boolean);host.innerHTML=imgs.map((src,i)=>`<div style="width:112px;border:1px solid #e8eaee;border-radius:12px;padding:7px"><img src="${src}" style="width:100%;height:90px;object-fit:contain;background:#f5f6f8;border-radius:8px"><button type="button" class="btn" style="width:100%;margin-top:7px;background:#7c2930" onclick="removeProductPhoto(${i})">Удалить</button><small style="display:block;text-align:center;color:#818792;margin-top:5px">Фото ${i+1}</small></div>`).join('')||'<div class="empty">Фотографий пока нет.</div>'}
+let creatingProduct=false;
+function selectExistingProduct(){creatingProduct=false;renderProductEditor()}
+function renderProductEditor(){
+    const p=creatingProduct?null:currentAdminProduct();
+    const fields={editBrand:p?.brand||'',editName:p?.name||'',editCat:p?.cat||'',editPrice:p?.price??'',editSpec:p?.spec||'',editImage:p?.img||''};
+    Object.entries(fields).forEach(([id,value])=>document.getElementById(id).value=value);
+    const host=document.getElementById('savedPhotoPreview');
+    if(!p){host.innerHTML='<div class="empty">Новый товар. Заполните поля и сохраните его.</div>';return;}
+    const imgs=Array.isArray(p.images)&&p.images.length?p.images:[p.img].filter(Boolean);
+    host.innerHTML=imgs.map((src,i)=>`<div style="width:112px;border:1px solid #e8eaee;border-radius:12px;padding:7px"><img src="${src}" style="width:100%;height:90px;object-fit:contain"><button type="button" class="btn" style="width:100%;margin-top:7px;background:#7c2930" onclick="removeProductPhoto(${i})">Удалить</button><small>Фото ${i+1}</small></div>`).join('')||'<div class="empty">Фотографий пока нет.</div>';
+}
+
 function previewNewPhotos(e){selectedNewPhotos=Array.from(e.target.files||[]);const host=document.getElementById('newPhotoPreview');host.innerHTML=selectedNewPhotos.map(f=>`<div style="width:86px"><div style="font-size:10px;overflow-wrap:anywhere;color:#555">${esc(f.name)}</div></div>`).join('');}
 function resetNewPhotos(){selectedNewPhotos=[];document.getElementById('productPhotos').value='';document.getElementById('newPhotoPreview').innerHTML=''}
 function compressPhoto(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const max=1200,scale=Math.min(1,max/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL('image/jpeg',0.78))};img.onerror=reject;img.src=reader.result};reader.onerror=reject;reader.readAsDataURL(file)})}
@@ -148,6 +175,67 @@ function compressPhoto(file){return new Promise((resolve,reject)=>{const reader=
         alert('Не удалось сохранить товар: '+e.message);
         return false;
     }
+}
+function beginNewProduct(){
+    creatingProduct=true;
+    document.getElementById('productSelect').value='';
+    renderProductEditor();
+}
+async function saveProductDetails(){
+    const brand=document.getElementById('editBrand').value.trim();
+    const name=document.getElementById('editName').value.trim();
+    const cat=document.getElementById('editCat').value.trim();
+    const price=Number(document.getElementById('editPrice').value);
+    const spec=document.getElementById('editSpec').value.trim();
+    const img=document.getElementById('editImage').value.trim();
+    if(!brand||!name||!cat||!spec||!Number.isFinite(price)||price<=0){
+        alert('Заполните все поля, кроме ссылки на изображение, и укажите корректную цену.');
+        return;
+    }
+    if(creatingProduct){
+        const ids=[...adminProductSeed,...catalogCache].map(x=>Number(x.id)).filter(Number.isFinite);
+        const id=Math.max(0,...ids)+1;
+        const product={id,brand,name,cat,price,spec,img,images:img?[img]:[]};
+        try{
+            const r=await fetch(API_URL+'/api/products',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(product)});
+            if(!r.ok)throw new Error('HTTP '+r.status);
+            const saved=await r.json();
+            catalogCache.push(saved);
+            creatingProduct=false;
+            await loadProductOptions();
+            document.getElementById('productSelect').value=String(id);
+            renderProductEditor();
+            alert('Товар добавлен.');
+        }catch(e){alert('Ошибка добавления: '+e.message)}
+        return;
+    }
+    const p=currentAdminProduct();
+    if(!p){alert('Выберите товар.');return}
+    Object.assign(p,{brand,name,cat,price,spec});
+    if(img){p.img=img;p.images=Array.isArray(p.images)&&p.images.length?p.images:[img];p.images[0]=img}
+    if(await persistProduct(p)){
+        await loadProductOptions();
+        document.getElementById('productSelect').value=String(p.id);
+        renderProductEditor();
+        alert('Данные сохранены.');
+    }
+}
+async function deleteProduct(){
+    if(creatingProduct)return;
+    const p=currentAdminProduct();
+    if(!p){alert('Выберите товар.');return}
+    if(!catalogCache.some(x=>Number(x.id)===Number(p.id))){
+        alert('Товар отсутствует в базе данных. Удаление недоступно.');
+        return;
+    }
+    if(!confirm('Удалить товар «'+p.name+'»?'))return;
+    try{
+        const r=await fetch(API_URL+'/api/products/'+p.id,{method:'DELETE'});
+        if(!r.ok)throw new Error('HTTP '+r.status);
+        catalogCache=catalogCache.filter(x=>Number(x.id)!==Number(p.id));
+        await loadProductOptions();
+        alert('Товар удалён.');
+    }catch(e){alert('Ошибка удаления: '+e.message)}
 }
 async function saveProductPhotos(){const p=currentAdminProduct();if(!p)return;try{const added=[];for(const f of selectedNewPhotos){if(!f.type.startsWith('image/'))continue;added.push(await compressPhoto(f))}const old=Array.isArray(p.images)&&p.images.length?p.images:[p.img].filter(Boolean);const images=[...old,...added];if(!images.length){alert('Выберите хотя бы одну фотографию.');return;}p.images=images;p.img=images[0];if(await persistProduct(p)){resetNewPhotos();renderProductEditor();alert('Фотографии сохранены. Обновите страницу магазина для проверки.')}}catch(e){alert('Не удалось обработать одну из фотографий. Попробуйте JPG или PNG.')}}
 async function removeProductPhoto(index){const p=currentAdminProduct();if(!p)return;const imgs=Array.isArray(p.images)&&p.images.length?p.images:[p.img].filter(Boolean);imgs.splice(index,1);p.images=imgs;if(imgs.length)p.img=imgs[0];if(await persistProduct(p))renderProductEditor()}
