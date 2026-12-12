@@ -16,11 +16,234 @@ const productSchema = new mongoose.Schema({}, {
 
 const Product = mongoose.model('Product', productSchema);
 
+const orderSchema = new mongoose.Schema({
+    orderId: { type: String, required: true, unique: true },
+    date: { type: Date, default: Date.now },
+    status: { type: String, default: 'Ожидает подтверждения' },
+    customer: { type: Object, default: {} },
+    phone: String,
+    address: String,
+    location: String,
+    comment: String,
+    items: { type: Array, default: [] },
+    total: { type: Number, required: true },
+    currency: { type: String, default: 'UZS' }
+}, { timestamps: true });
+
+const Order = mongoose.model('Order', orderSchema);
+
+
 app.get('/', (req, res) => {
     res.json({
         status: 'online',
         project: 'Elit-Techno'
     });
+});
+
+
+// Создать заказ с серверной проверкой товаров
+app.post('/api/orders', async (req, res) => {
+    try {
+        const { orderId, items, customer, phone, address, location, comment, currency } = req.body;
+
+        if (!Array.isArray(items) || items.length === 0) {
+            return res.status(400).json({ error: 'Корзина пуста' });
+        }
+
+        const checkedItems = [];
+        let total = 0;
+
+        for (const item of items) {
+            const productId = Number(item.id);
+            const qty = Number(item.qty);
+
+            if (!Number.isInteger(productId) || !Number.isInteger(qty) || qty < 1) {
+                return res.status(400).json({ error: 'Некорректный товар или количество' });
+            }
+
+            const product = await Product.findOne({ id: productId });
+
+            if (!product) {
+                return res.status(400).json({ error: 'Товар не найден: ' + productId });
+            }
+
+            const stock = Number(product.stock);
+            if (!Number.isInteger(stock) || stock < 0 || qty > stock) {
+                return res.status(409).json({ error: 'Недостаточно товара на складе: ' + product.name });
+            }
+
+            const price = Number(product.price);
+            if (!Number.isFinite(price) || price < 0) {
+                return res.status(400).json({ error: 'Некорректная цена товара' });
+            }
+
+            checkedItems.push({
+                id: productId,
+                name: product.name,
+                brand: product.brand,
+                qty,
+                price
+            });
+            total += price * qty;
+        }
+
+        const order = await Order.create({
+            orderId: 'ET-' + Date.now() + '-' + Math.floor(Math.random() * 10000),
+            items: checkedItems,
+            total,
+            customer: customer || {},
+            phone,
+            address,
+            location,
+            comment,
+            currency: currency || 'UZS'
+        });
+
+        res.status(201).json(order);
+    } catch (err) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+
+// Подтверждение заказа: транзакционное списание остатков
+app.post('/api/orders/:orderId/confirm', async (req, res) => {
+    const adminKey = process.env.ADMIN_API_KEY;
+    if (!adminKey || req.headers['x-admin-key'] !== adminKey) {
+        return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const session = await mongoose.startSession();
+    let resultOrder;
+
+    try {
+        await session.withTransaction(async () => {
+            const order = await Order.findOneAndUpdate(
+                { orderId: req.params.orderId, status: 'Ожидает подтверждения' },
+                { $set: { status: 'Обрабатывается' } },
+                { new: true, session }
+            );
+
+            if (!order) {
+                const err = new Error('Заказ не найден или уже обработан');
+                err.statusCode = 409;
+                throw err;
+            }
+
+            for (const item of order.items) {
+                const qty = Number(item.qty);
+                const updated = await Product.findOneAndUpdate(
+                    { id: Number(item.id), stock: { $gte: qty } },
+                    { $inc: { stock: -qty } },
+                    { new: true, session }
+                );
+
+                if (!updated) {
+                    const err = new Error('Недостаточно товара на складе: ' + item.name);
+                    err.statusCode = 409;
+                    throw err;
+                }
+            }
+
+            order.status = 'Подтверждён';
+            await order.save({ session });
+            resultOrder = order;
+        });
+
+        res.json(resultOrder);
+    } catch (err) {
+        res.status(err.statusCode || 500).json({ error: err.message });
+    } finally {
+        await session.endSession();
+    }
+});
+
+// Отклонение ожидающего заказа
+app.post('/api/orders/:orderId/reject', async (req, res) => {
+    const adminKey = process.env.ADMIN_API_KEY;
+    if (!adminKey || req.headers['x-admin-key'] !== adminKey) {
+        return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    try {
+        const order = await Order.findOneAndUpdate(
+            { orderId: req.params.orderId, status: 'Ожидает подтверждения' },
+            { $set: { status: 'Отклонён' } },
+            { new: true }
+        );
+        if (!order) {
+            return res.status(409).json({ error: 'Заказ не найден или уже обработан' });
+        }
+        res.json(order);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Отмена подтверждённого заказа: транзакционный возврат остатков
+app.post('/api/orders/:orderId/cancel', async (req, res) => {
+    const adminKey = process.env.ADMIN_API_KEY;
+    if (!adminKey || req.headers['x-admin-key'] !== adminKey) {
+        return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const session = await mongoose.startSession();
+    let resultOrder;
+
+    try {
+        await session.withTransaction(async () => {
+            const order = await Order.findOneAndUpdate(
+                { orderId: req.params.orderId, status: 'Подтверждён' },
+                { $set: { status: 'Возврат обрабатывается' } },
+                { new: true, session }
+            );
+
+            if (!order) {
+                const err = new Error('Заказ не найден или уже отменён');
+                err.statusCode = 409;
+                throw err;
+            }
+
+            for (const item of order.items) {
+                const result = await Product.updateOne(
+                    { id: Number(item.id) },
+                    { $inc: { stock: Number(item.qty) } },
+                    { session }
+                );
+
+                if (!result.matchedCount) {
+                    const err = new Error('Не найден товар для возврата: ' + item.name);
+                    err.statusCode = 409;
+                    throw err;
+                }
+            }
+
+            order.status = 'Отменён';
+            await order.save({ session });
+            resultOrder = order;
+        });
+
+        res.json(resultOrder);
+    } catch (err) {
+        res.status(err.statusCode || 500).json({ error: err.message });
+    } finally {
+        await session.endSession();
+    }
+});
+
+// Получить заказы (требуется административный ключ)
+app.get('/api/orders', async (req, res) => {
+    try {
+        const adminKey = process.env.ADMIN_API_KEY;
+        if (!adminKey || req.headers['x-admin-key'] !== adminKey) {
+            return res.status(401).json({ error: 'Unauthorized' });
+        }
+
+        const orders = await Order.find().sort({ date: -1 });
+        res.json(orders);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
 // Получить весь каталог

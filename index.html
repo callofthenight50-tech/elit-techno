@@ -436,6 +436,8 @@ main.catalog-only>#catalog{display:block}
   *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
   .reveal{opacity:1;transform:none}
 }
+
+.stock-info{margin:9px 0 12px;font-size:12px;font-weight:600;color:var(--muted)}
 </style></head>
 <body>
 <div class="topline"><div class="wrap"><span id="topNote" data-i18n="topNote">Техника, которая делает жизнь удобнее</span><span id="topLocation" data-i18n="topLocation">Ташкент, Узбекистан · <a href="tel:+998930789264">+998 93 078 92 64</a></span></div></div>
@@ -630,7 +632,16 @@ function setBrand(b){brandFilter=b;renderBrands();renderProducts();document.getE
 function renderFeatured(){const list=products.filter(p=>p.badge||[1,6,9,10,14].includes(p.id)).slice(0,5);document.getElementById('featuredProducts').innerHTML=list.map(p=>`<article class="featured-card" role="button" tabindex="0" onclick="openProduct(${p.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProduct(${p.id})}"><div class="media"><img loading="lazy" decoding="async" src="${p.img}" alt="${escapeHtml(p.name)}"></div><div class="meta"><small>${escapeHtml(p.brand)}</small><b>${escapeHtml(p.name)}</b><span>${fmt(p.price)}</span></div></article>`).join('')}
 function quickCategory(cat){brandFilter='all';document.getElementById('category').value=cat;renderBrands();renderProducts();document.getElementById('catalog').scrollIntoView({behavior:'smooth'})}
 
-function renderProducts(){let q=document.getElementById('search').value.toLowerCase(),cat=document.getElementById('category').value,sort=document.getElementById('sort').value;let list=products.filter(p=>(brandFilter==='all'||p.brand===brandFilter)&&(cat==='all'||p.cat===cat)&&(`${p.name} ${p.brand} ${p.spec}`.toLowerCase().includes(q)));if(sort==='low')list.sort((a,b)=>a.price-b.price);if(sort==='high')list.sort((a,b)=>b.price-a.price);document.getElementById('resultCount').textContent=list.length+' / '+products.length;document.getElementById('products').innerHTML=list.length?list.map(p=>`<article class="product" role="button" tabindex="0" onclick="openProduct(${p.id})" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openProduct(${p.id})}"><div class="media product-img"><img loading="lazy" decoding="async" src="${p.img}" alt="${escapeHtml(p.name)}"></div>${p.badge?`<span class="tag">${p.badge==='Хит'?t('badgeHit'):p.badge==='Популярное'?t('badgePopular'):escapeHtml(p.badge)}</span>`:''}<div class="product-body"><div class="brandname">${escapeHtml(p.brand)} · ${t(({Смартфоны:'catPhones',Часы:'catWatches',Телевизоры:'catTV',Ноутбуки:'catLaptops',Кухня:'catKitchen',Дом:'catHome',Красота:'catBeauty',Уборка:'catCleaning'})[p.cat]||p.cat)}</div><h3>${escapeHtml(p.name)}</h3><div class="spec">${escapeHtml(p.spec)}</div><div class="price-row"><span class="price">${fmt(p.price)}</span><button type="button" class="add" onclick="event.stopPropagation();addCart(${p.id})">${ICON.plus}<span>${t('add')}</span></button></div><button type="button" class="details" onclick="event.stopPropagation();openProduct(${p.id})">${t('details')} →</button></div></article>`).join(''):`<div class="empty" style="grid-column:1/-1">${t('empty')}</div>`}
+function stockLabel(p){
+ const hasStock=p.stock!==undefined&&p.stock!==null&&p.stock!=='';
+ if(!hasStock)return lang==='ru'?'Наличие уточняется':lang==='uz'?'Mavjudligi aniqlashtiriladi':'Availability not confirmed';
+ const n=Number(p.stock);
+ if(!Number.isInteger(n)||n<0)return lang==='ru'?'Наличие уточняется':lang==='uz'?'Mavjudligi aniqlashtiriladi':'Availability not confirmed';
+ if(n===0)return lang==='ru'?'Нет в наличии':lang==='uz'?'Omborda yo‘q':'Out of stock';
+ if(n<=2)return lang==='ru'?`Осталось: ${n} шт.`:lang==='uz'?`Qoldi: ${n} dona`:`Only ${n} left`;
+ return lang==='ru'?`В наличии: ${n} шт.`:lang==='uz'?`Mavjud: ${n} dona`:`In stock: ${n}`;
+}
+function renderProducts(){let q=document.getElementById('search').value.toLowerCase(),cat=document.getElementById('category').value,sort=document.getElementById('sort').value;let list=products.filter(p=>(brandFilter==='all'||p.brand===brandFilter)&&(cat==='all'||p.cat===cat)&&(`${p.name} ${p.brand} ${p.spec}`.toLowerCase().includes(q)));if(sort==='low')list.sort((a,b)=>a.price-b.price);if(sort==='high')list.sort((a,b)=>b.price-a.price);document.getElementById('resultCount').textContent=list.length+' / '+products.length;document.getElementById('products').innerHTML=list.length?list.map(p=>`<article class="product" role="button" tabindex="0" onclick="openProduct(${p.id})" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openProduct(${p.id})}"><div class="media product-img"><img loading="lazy" decoding="async" src="${p.img}" alt="${escapeHtml(p.name)}"></div>${p.badge?`<span class="tag">${p.badge==='Хит'?t('badgeHit'):p.badge==='Популярное'?t('badgePopular'):escapeHtml(p.badge)}</span>`:''}<div class="product-body"><div class="brandname">${escapeHtml(p.brand)} · ${t(({Смартфоны:'catPhones',Часы:'catWatches',Телевизоры:'catTV',Ноутбуки:'catLaptops',Кухня:'catKitchen',Дом:'catHome',Красота:'catBeauty',Уборка:'catCleaning'})[p.cat]||p.cat)}</div><h3>${escapeHtml(p.name)}</h3><div class="spec">${escapeHtml(p.spec)}</div><div class="stock-info">${stockLabel(p)}</div><div class="price-row"><span class="price">${fmt(p.price)}</span><button type="button" class="add" onclick="event.stopPropagation();addCart(${p.id})">${ICON.plus}<span>${t('add')}</span></button></div><button type="button" class="details" onclick="event.stopPropagation();openProduct(${p.id})">${t('details')} →</button></div></article>`).join(''):`<div class="empty" style="grid-column:1/-1">${t('empty')}</div>`}
 
 let currentProductId=null;
 let currentScreen="home";
@@ -693,7 +704,7 @@ function renderProductPage(id){
    <div class="detail-brand">${p.brand} · ${t(({Смартфоны:'catPhones',Часы:'catWatches',Телевизоры:'catTV',Ноутбуки:'catLaptops',Кухня:'catKitchen',Дом:'catHome',Красота:'catBeauty',Уборка:'catCleaning'})[p.cat]||p.cat)}</div>
    <h1>${p.name}</h1>
    <div class="detail-meta"><span>${ICON.star}${p.badge==='Хит'?'Популярная модель':'Elit-Techno'}</span><span>${ICON.chat}${t('reviewsLabel')}: —</span><span>${ICON.box}${t('ordersLabel')}: —</span></div>
-   <div class="detail-price-box"><div class="detail-price">${fmt(p.price)}</div><div class="detail-note">${t('priceDisclaimer')}</div></div>
+   <div class="detail-price-box"><div class="detail-price">${fmt(p.price)}</div><div class="stock-info">${stockLabel(p)}</div><div class="detail-note">${t('priceDisclaimer')}</div></div>
    <div class="detail-spec">${p.spec}</div>
    <div class="detail-points"><div class="detail-point"><b>${t('warrantyTitle')}</b>${t('warrantyText')}</div><div class="detail-point"><b>${t('deliveryTitle')}</b>${t('deliveryText')}</div><div class="detail-point"><b>${t('returnsTitle')}</b>${t('returnsText')}</div></div>
    <div class="detail-buy"><button type="button" class="buy-cart" onclick="addCart(${p.id})">${ICON.bag}${t('add')}</button><button type="button" class="buy-now" onclick="addCart(${p.id});openCart()">${t('buyNow')}${ICON.arrow}</button></div>
@@ -753,15 +764,73 @@ window.addEventListener('popstate',()=>{
 });
 
 function saveCart(){localStorage.setItem('et_cart',JSON.stringify(cart));document.getElementById('cartCount').textContent=Object.values(cart).reduce((a,b)=>a+b,0)}
-function addCart(id){cart[id]=(cart[id]||0)+1;saveCart();if(currentScreen==='cart')renderCartScreen();toast(lang==='ru'?'Добавлено в корзину':lang==='uz'?'Savatga qo‘shildi':'Added to cart')}
+function addCart(id){
+ const product=products.find(p=>p.id===Number(id));
+ if(!product)return;
+ const stock=Number(product.stock);
+ if(Number.isInteger(stock)&&stock>=0&&(cart[id]||0)>=stock){
+  toast(lang==='ru'?'Нет товара в наличии':lang==='uz'?'Mahsulot omborda mavjud emas':'Out of stock');
+  return;
+ }
+ cart[id]=(cart[id]||0)+1;
+ saveCart();
+ if(currentScreen==='cart')renderCartScreen();
+ toast(lang==='ru'?'Добавлено в корзину':lang==='uz'?'Savatga qo‘shildi':'Added to cart');
+}
 function openModal(content){document.getElementById('modal').innerHTML=content;document.getElementById('modalBack').classList.add('show')}
 function closeModal(){document.getElementById('modalBack').classList.remove('show')}
 function backdropClose(e){if(e.target.id==='modalBack')closeModal()}
 function openCart(){let items=Object.entries(cart).filter(([id,n])=>n>0);let body=items.length?items.map(([id,n])=>{let p=products.find(x=>x.id==id);return `<div class="cartline"><div><b>${escapeHtml(p.name)}</b><br><small>${fmt(p.price)} × ${n}</small></div><div class="qty"><button type="button" aria-label="−" onclick="changeQty(${id},-1)">−</button><b>${n}</b><button type="button" aria-label="+" onclick="changeQty(${id},1)">+</button></div></div>`}).join(''):`<div class="empty">${t('emptyCart')}</div>`;let total=items.reduce((s,[id,n])=>s+products.find(x=>x.id==id).price*n,0);openModal(`<button class="close" onclick="closeModal()">×</button><h2>${t('cart')}</h2>${body}${items.length?`<div class="total"><span>${t('total')}</span><span>${fmt(total)}</span></div><button class="wide" onclick="checkout()">${t('checkout')}</button>`:''}<button class="wide ghost" onclick="closeModal()">${t('continue')}</button>`)}
-function changeQty(id,d){cart[id]=(cart[id]||0)+d;if(cart[id]<=0)delete cart[id];saveCart();if(currentScreen==='cart')renderCartScreen();else openCart()}
+function changeQty(id,d){
+ const product=products.find(p=>p.id===Number(id));
+ if(!product)return;
+ const next=(cart[id]||0)+d;
+ const stock=Number(product.stock);
+ if(next>0&&Number.isInteger(stock)&&stock>=0&&next>stock){
+  toast(lang==='ru'?'Недостаточно товара на складе':lang==='uz'?'Omborda yetarli mahsulot yo‘q':'Not enough stock');
+  return;
+ }
+ if(next<=0)delete cart[id];else cart[id]=next;
+ saveCart();
+ if(currentScreen==='cart')renderCartScreen();else openCart();
+}
 function getUsers(){return JSON.parse(localStorage.getItem('et_users')||'[]')}function getOrders(){return JSON.parse(localStorage.getItem('et_orders')||'[]')}function getTickets(){return JSON.parse(localStorage.getItem('et_tickets')||'[]')}
 function checkout(){let items=Object.entries(cart).filter(([id,n])=>n>0);if(!items.length)return;let total=items.reduce((s,[id,n])=>s+products.find(x=>x.id==id).price*n,0);openModal(`<button class="close" onclick="closeModal()">×</button><h2>${t('checkout')}</h2><p>${items.map(([id,n])=>products.find(x=>x.id==id).name+' × '+n).join('<br>')}</p><div class="total"><span>${t('total')}</span><span>${fmt(total)}</span></div><form onsubmit="submitOrder(event)"><div class="field"><label>${t('phone')}</label><input name="phone" required placeholder="+998 90 000 00 00"></div><div class="field"><label>${t('address')}</label><input name="address" required></div><div class="field"><label>${t('location')}</label><input name="location" placeholder="Район, ориентир или ссылка на карту"></div><div class="field"><label>${t('comment')}</label><textarea name="comment"></textarea></div><button class="wide">${t('send')}</button></form>`)}
-function submitOrder(e){e.preventDefault();let f=new FormData(e.target),items=Object.entries(cart).map(([id,n])=>({name:products.find(p=>p.id==id).name,brand:products.find(p=>p.id==id).brand,qty:n,price:products.find(p=>p.id==id).price}));let customer=JSON.parse(localStorage.getItem('et_current')||'{}');customer={...customer,phone:String(f.get('phone')||customer.phone||''),address:String(f.get('address')||customer.address||'')};localStorage.setItem('et_current',JSON.stringify(customer));let order={id:'ET-'+Date.now().toString().slice(-7),date:new Date().toLocaleString(),status:'Ожидает подтверждения',customer,phone:f.get('phone'),address:f.get('address'),location:f.get('location'),comment:f.get('comment'),items,total:items.reduce((s,p)=>s+p.price*p.qty,0),currency};let a=getOrders();a.unshift(order);localStorage.setItem('et_orders',JSON.stringify(a));cart={};saveCart();closeModal();toast(t('orderSuccess'));if(currentScreen==='profile')renderProfileScreen();if(currentScreen==='cart')renderCartScreen()}
+async function submitOrder(e){
+ e.preventDefault();
+ const f=new FormData(e.target);
+ const items=Object.entries(cart).filter(([id,n])=>n>0).map(([id,n])=>{
+  const p=products.find(x=>x.id===Number(id));
+  return p?{id:Number(p.id),name:p.name,brand:p.brand,qty:Number(n),price:Number(p.price)}:null;
+ }).filter(Boolean);
+ if(!items.length){toast('Корзина пуста');return;}
+ const customer=JSON.parse(localStorage.getItem('et_current')||'{}');
+ customer.phone=String(f.get('phone')||customer.phone||'');
+ customer.address=String(f.get('address')||customer.address||'');
+ localStorage.setItem('et_current',JSON.stringify(customer));
+ const order={
+  orderId:'ET-'+Date.now().toString().slice(-7),
+  customer,phone:customer.phone,address:customer.address,
+  location:String(f.get('location')||''),
+  comment:String(f.get('comment')||''),
+  items,total:items.reduce((sum,p)=>sum+p.price*p.qty,0),currency
+ };
+ try{
+  const response=await fetch(API_URL+'/api/orders',{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(order)
+  });
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error||'Order could not be saved');
+  cart={};saveCart();closeModal();
+  toast(t('orderSuccess'));
+  if(currentScreen==='profile')renderProfileScreen();
+  if(currentScreen==='cart')renderCartScreen();
+ }catch(err){
+  console.error('Order submission failed:',err);
+  toast('Не удалось отправить заказ. Попробуйте ещё раз.');
+ }
+}
 function register(){openModal(`<h2>${t('register')}</h2><p>${t('registerText')}</p><form onsubmit="saveUser(event)"><div class="field"><label>${t('name')}</label><input name="name" required minlength="2"></div><div class="field"><label>${t('age')}</label><input name="age" type="number" min="13" max="120" required></div><button class="wide">${t('save')}</button></form>`)}
 function saveUser(e){e.preventDefault();let f=new FormData(e.target),u={name:f.get('name'),age:f.get('age'),date:new Date().toLocaleString()};localStorage.setItem('et_current',JSON.stringify(u));let users=getUsers();users.push(u);localStorage.setItem('et_users',JSON.stringify(users));closeModal();toast(t('welcome'))}
 function openSupport(){openModal(`<button class="close" onclick="closeModal()">×</button><h2>${t('support')}</h2><p>${t('supportText')}</p><form onsubmit="submitTicket(event)"><div class="field"><label>${t('name')}</label><input name="name" value="${(JSON.parse(localStorage.getItem('et_current')||'{}').name||'').replaceAll('"','')}" required></div><div class="field"><label>${t('phone')}</label><input name="phone" placeholder="+998..." required></div><div class="field"><label>${t('message')}</label><textarea name="message" required></textarea></div><button class="wide">${t('sendMessage')}</button></form><p>Telegram: <a href="https://t.me/V3ni_V1diV1ci" target="_blank">@V3ni_V1diV1ci</a> · <a href="tel:+998930789264">+998 93 078 92 64</a></p>`)}

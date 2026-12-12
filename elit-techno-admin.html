@@ -31,6 +31,7 @@
   <div class="field"><label>Название</label><input id="editName" class="search" style="width:100%;padding:12px"></div>
   <div class="field"><label>Категория</label><input id="editCat" class="search" style="width:100%;padding:12px"></div>
   <div class="field"><label>Цена (сум)</label><input id="editPrice" type="number" min="1" class="search" style="width:100%;padding:12px"></div>
+   <div class="field"><label>Количество на складе (шт.)</label><input id="editStock" type="number" min="0" step="1" class="search" style="width:100%;padding:12px" placeholder="Например, 12"></div>
   <div class="field"><label>Характеристики</label><textarea id="editSpec" class="search" style="width:100%;padding:12px"></textarea></div>
   <div class="field"><label>Ссылка на изображение</label><input id="editImage" class="search" style="width:100%;padding:12px" placeholder="https://..."></div>
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin:16px 0">
@@ -96,18 +97,59 @@ en:{manage:'STORE MANAGEMENT',orders:'Orders',users:'Customers',tickets:'Support
 };
 let adminLang=localStorage.getItem('et_lang')||'ru';const at=k=>adminText[adminLang][k]||k;
 function applyAdminLang(){document.documentElement.lang=adminLang;document.getElementById('adminLang').value=adminLang;document.querySelectorAll('[data-admin-i]').forEach(el=>el.textContent=at(el.dataset.adminI));stats();switchTab(current,document.querySelector('.navbtn.active')||document.querySelector('.navbtn'));}
-const read=k=>JSON.parse(localStorage.getItem('et_'+k)||'[]');let current='orders';
+const read=k=>JSON.parse(localStorage.getItem('et_'+k)||'[]');let current='orders';let serverOrders=[];
 const money=n=>new Intl.NumberFormat('ru-RU').format(n||0)+' сум';
-function stats(){let o=read('orders'),u=read('users'),t=read('tickets');document.getElementById('statOrders').textContent=o.length;document.getElementById('statUsers').textContent=u.length;document.getElementById('statTickets').textContent=t.length;document.getElementById('statRevenue').textContent=money(o.reduce((s,x)=>s+(x.total||0),0));document.getElementById('today').textContent=new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
+function stats(){let o=serverOrders,u=read('users'),t=read('tickets');document.getElementById('statOrders').textContent=o.length;document.getElementById('statUsers').textContent=u.length;document.getElementById('statTickets').textContent=t.length;document.getElementById('statRevenue').textContent=money(o.reduce((s,x)=>s+(x.total||0),0));document.getElementById('today').textContent=new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
 function switchTab(tab,el){current=tab;document.querySelectorAll('.navbtn').forEach(x=>x.classList.remove('active'));el.classList.add('active');const manager=document.getElementById('productManager');const mainPanel=document.querySelector('.content > .panel');if(manager)manager.style.display=tab==='products'?'block':'none';if(mainPanel)mainPanel.style.display=tab==='products'?'none':'block';if(tab==='products'){document.getElementById('pageTitle').textContent=adminLang==='ru'?'Товары':adminLang==='uz'?'Mahsulotlar':'Products';document.getElementById('pageDesc').textContent=adminLang==='ru'?'Управление фотографиями товаров':adminLang==='uz'?'Mahsulot rasmlarini boshqarish':'Manage product photos';document.getElementById('tableTitle').textContent='';document.getElementById('search').value='';loadProductOptions();return;}let titles={orders:[at('ordersTitle'),at('ordersDesc2'),at('latest')],users:[at('usersTitle'),at('usersDesc'),at('registeredClients')],tickets:[at('ticketsTitle'),at('ticketsDesc'),at('supportTickets')]};document.getElementById('pageTitle').textContent=titles[tab][0];document.getElementById('pageDesc').textContent=titles[tab][1];document.getElementById('tableTitle').textContent=titles[tab][2];document.getElementById('search').value='';renderTable()}
 function esc(s){return String(s??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function renderTable(){let q=document.getElementById('search').value.toLowerCase(),data=read(current);data=data.filter(x=>JSON.stringify(x).toLowerCase().includes(q));let rows='';
-if(current==='orders'){rows=data.map(x=>`<tr><td><b>${esc(x.id)}</b><small>${esc(x.date)}</small></td><td><b>${esc(x.customer?.name||'Гость')}</b><small>Возраст: ${esc(x.customer?.age||'—')}</small></td><td>${esc(x.phone)}<small>${esc(x.address)}<br>${esc(x.location||at('noLocation'))}</small></td><td>${(x.items||[]).map(i=>`${esc(i.name)} × ${esc(i.qty)}`).join('<br>')}<small>${esc(x.comment||at('noComment'))}</small></td><td><b>${money(x.total)}</b><small><span class="pill">${at('newRequest')}</span></small></td></tr>`).join('');}
+function renderTable(){let q=document.getElementById('search').value.toLowerCase(),data=current==='orders'?serverOrders:read(current);data=data.filter(x=>JSON.stringify(x).toLowerCase().includes(q));let rows='';
+if(current==='orders'){rows=data.map(x=>{let actions=x.status==='Ожидает подтверждения'?`<button onclick="updateOrderStatus('${esc(x.orderId)}','confirm')">Подтвердить</button> <button onclick="updateOrderStatus('${esc(x.orderId)}','reject')">Отклонить</button>`:x.status==='Подтверждён'?`<button onclick="updateOrderStatus('${esc(x.orderId)}','cancel')">Отменить</button>`:'';return `<tr><td><b>${esc(x.orderId)}</b><small>${esc(new Date(x.date).toLocaleString('ru-RU'))}</small></td><td><b>${esc(x.customer?.name||'Гость')}</b></td><td>${esc(x.phone)}<small>${esc(x.address)}<br>${esc(x.location||at('noLocation'))}</small></td><td>${(x.items||[]).map(i=>`${esc(i.name)} × ${esc(i.qty)}`).join('<br>')}<small>${esc(x.comment||at('noComment'))}</small></td><td><b>${money(x.total)}</b><small><span class="pill">${esc(x.status)}</span></small></td><td>${actions}</td></tr>`}).join('');}
 if(current==='users'){rows=data.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.age)} ${at('years')}</td><td>${esc(x.date)}</td><td><span class="pill">${at('clientStatus')}</span></td></tr>`).join('');}
 if(current==='tickets'){rows=data.map(x=>`<tr><td><b>${esc(x.name)}</b><small>${esc(x.date)}</small></td><td>${esc(x.phone)}</td><td>${esc(x.message)}</td><td><a href="https://t.me/V3ni_V1diV1ci" target="_blank">${at('contact')}</a></td></tr>`).join('');}
 if(!rows){document.getElementById('table').innerHTML=`<div class="empty">${at('empty')}</div>`;return}
-let heads=current==='orders'?`<th>${at('request')}</th><th>${at('client')}</th><th>${at('delivery')}</th><th>${at('items')}</th><th>${at('amount')}</th>`:current==='users'?`<th>${at('name')}</th><th>${at('age')}</th><th>${at('date')}</th><th>${at('status')}</th>`:`<th>${at('client')}</th><th>${at('phone')}</th><th>${at('message')}</th><th>${at('action')}</th>`;
+let heads=current==='orders'?`<th>${at('request')}</th><th>${at('client')}</th><th>${at('delivery')}</th><th>${at('items')}</th><th>${at('amount')}</th><th>Действия</th>`:current==='users'?`<th>${at('name')}</th><th>${at('age')}</th><th>${at('date')}</th><th>${at('status')}</th>`:`<th>${at('client')}</th><th>${at('phone')}</th><th>${at('message')}</th><th>${at('action')}</th>`;
 document.getElementById('table').innerHTML=`<table><thead><tr>${heads}</tr></thead><tbody>${rows}</tbody></table>`}
+
+async function updateOrderStatus(orderId,action){
+    const key=sessionStorage.getItem('et_admin_key');
+    if(!key){alert('Введите ключ администратора.');return;}
+    if(!confirm('Вы уверены, что хотите выполнить это действие?'))return;
+    try{
+        const response=await fetch(API_URL+'/api/orders/'+encodeURIComponent(orderId)+'/'+action,{
+            method:'POST',
+            headers:{'x-admin-key':key}
+        });
+        const result=await response.json();
+        if(!response.ok)throw new Error(result.error||'Ошибка операции');
+        await loadServerOrders();
+        alert('Статус заказа обновлён.');
+    }catch(error){
+        alert('Не удалось изменить заказ: '+error.message);
+    }
+}
+
+async function loadServerOrders(){
+    let key=sessionStorage.getItem('et_admin_key');
+    if(!key){
+        key=prompt('Введите ключ администратора:');
+        if(!key)return;
+        sessionStorage.setItem('et_admin_key',key);
+    }
+    try{
+        const response=await fetch(API_URL+'/api/orders',{
+            headers:{'x-admin-key':key}
+        });
+        const result=await response.json();
+        if(!response.ok)throw new Error(result.error||'Ошибка загрузки заказов');
+        serverOrders=Array.isArray(result)?result:[];
+        if(current==='orders')renderTable();
+        stats();
+    }catch(error){
+        console.error(error);
+        alert('Не удалось загрузить заказы: '+error.message);
+    }
+}
+
 const API_URL='https://elit-techno.onrender.com';
 let selectedNewPhotos=[];let catalogCache=[];
 function getCatalog(){return catalogCache}
@@ -143,7 +185,7 @@ let creatingProduct=false;
 function selectExistingProduct(){creatingProduct=false;renderProductEditor()}
 function renderProductEditor(){
     const p=creatingProduct?null:currentAdminProduct();
-    const fields={editBrand:p?.brand||'',editName:p?.name||'',editCat:p?.cat||'',editPrice:p?.price??'',editSpec:p?.spec||'',editImage:p?.img||''};
+    const fields={editBrand:p?.brand||'',editName:p?.name||'',editCat:p?.cat||'',editPrice:p?.price??'',editStock:p?.stock??'',editSpec:p?.spec||'',editImage:p?.img||''};
     Object.entries(fields).forEach(([id,value])=>document.getElementById(id).value=value);
     const host=document.getElementById('savedPhotoPreview');
     if(!p){host.innerHTML='<div class="empty">Новый товар. Заполните поля и сохраните его.</div>';return;}
@@ -186,16 +228,18 @@ async function saveProductDetails(){
     const name=document.getElementById('editName').value.trim();
     const cat=document.getElementById('editCat').value.trim();
     const price=Number(document.getElementById('editPrice').value);
+    const stockRaw=document.getElementById('editStock').value.trim();
+    const stock=Number(stockRaw);
     const spec=document.getElementById('editSpec').value.trim();
     const img=document.getElementById('editImage').value.trim();
-    if(!brand||!name||!cat||!spec||!Number.isFinite(price)||price<=0){
-        alert('Заполните все поля, кроме ссылки на изображение, и укажите корректную цену.');
+    if(!brand||!name||!cat||!spec||!Number.isFinite(price)||price<=0||stockRaw===''||!Number.isInteger(stock)||stock<0){
+        alert('Заполните обязательные поля, укажите корректную цену и целое количество товара от 0.');
         return;
     }
     if(creatingProduct){
         const ids=[...adminProductSeed,...catalogCache].map(x=>Number(x.id)).filter(Number.isFinite);
         const id=Math.max(0,...ids)+1;
-        const product={id,brand,name,cat,price,spec,img,images:img?[img]:[]};
+        const product={id,brand,name,cat,price,stock,spec,img,images:img?[img]:[]};
         try{
             const r=await fetch(API_URL+'/api/products',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(product)});
             if(!r.ok)throw new Error('HTTP '+r.status);
@@ -211,7 +255,7 @@ async function saveProductDetails(){
     }
     const p=currentAdminProduct();
     if(!p){alert('Выберите товар.');return}
-    Object.assign(p,{brand,name,cat,price,spec});
+    Object.assign(p,{brand,name,cat,price,stock,spec});
     if(img){p.img=img;p.images=Array.isArray(p.images)&&p.images.length?p.images:[img];p.images[0]=img}
     if(await persistProduct(p)){
         await loadProductOptions();
@@ -240,6 +284,6 @@ async function deleteProduct(){
 async function saveProductPhotos(){const p=currentAdminProduct();if(!p)return;try{const added=[];for(const f of selectedNewPhotos){if(!f.type.startsWith('image/'))continue;added.push(await compressPhoto(f))}const old=Array.isArray(p.images)&&p.images.length?p.images:[p.img].filter(Boolean);const images=[...old,...added];if(!images.length){alert('Выберите хотя бы одну фотографию.');return;}p.images=images;p.img=images[0];if(await persistProduct(p)){resetNewPhotos();renderProductEditor();alert('Фотографии сохранены. Обновите страницу магазина для проверки.')}}catch(e){alert('Не удалось обработать одну из фотографий. Попробуйте JPG или PNG.')}}
 async function removeProductPhoto(index){const p=currentAdminProduct();if(!p)return;const imgs=Array.isArray(p.images)&&p.images.length?p.images:[p.img].filter(Boolean);imgs.splice(index,1);p.images=imgs;if(imgs.length)p.img=imgs[0];if(await persistProduct(p))renderProductEditor()}
 window.addEventListener('storage',e=>{if(e.key==='et_products'){const manager=document.getElementById('productManager');if(manager&&manager.style.display!=='none')loadProductOptions();}});
-document.getElementById('adminLang').addEventListener('change',e=>{adminLang=e.target.value;localStorage.setItem('et_lang',adminLang);applyAdminLang()});applyAdminLang();renderTable();
+document.getElementById('adminLang').addEventListener('change',e=>{adminLang=e.target.value;localStorage.setItem('et_lang',adminLang);applyAdminLang()});applyAdminLang();renderTable();loadServerOrders();
 </script></body></html>
 
