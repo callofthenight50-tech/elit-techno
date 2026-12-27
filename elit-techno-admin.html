@@ -97,17 +97,17 @@ en:{manage:'STORE MANAGEMENT',orders:'Orders',users:'Customers',tickets:'Support
 };
 let adminLang=localStorage.getItem('et_lang')||'ru';const at=k=>adminText[adminLang][k]||k;
 function applyAdminLang(){document.documentElement.lang=adminLang;document.getElementById('adminLang').value=adminLang;document.querySelectorAll('[data-admin-i]').forEach(el=>el.textContent=at(el.dataset.adminI));stats();switchTab(current,document.querySelector('.navbtn.active')||document.querySelector('.navbtn'));}
-const read=k=>JSON.parse(localStorage.getItem('et_'+k)||'[]');let current='orders';let serverOrders=[];
+const read=k=>JSON.parse(localStorage.getItem('et_'+k)||'[]');let current='orders';let serverOrders=[];let serverUsers=[];
 const money=n=>new Intl.NumberFormat('ru-RU').format(n||0)+' сум';
-function stats(){let o=serverOrders,u=read('users'),t=read('tickets');document.getElementById('statOrders').textContent=o.length;document.getElementById('statUsers').textContent=u.length;document.getElementById('statTickets').textContent=t.length;document.getElementById('statRevenue').textContent=money(o.reduce((s,x)=>s+(x.total||0),0));document.getElementById('today').textContent=new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
+function stats(){let o=serverOrders,u=serverUsers,t=read('tickets');document.getElementById('statOrders').textContent=o.length;document.getElementById('statUsers').textContent=u.length;document.getElementById('statTickets').textContent=t.length;document.getElementById('statRevenue').textContent=money(o.filter(x=>['Подтверждён','Завершён'].includes(x.status)).reduce((s,x)=>s+(Number(x.total)||0),0));document.getElementById('today').textContent=new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
 function switchTab(tab,el){current=tab;document.querySelectorAll('.navbtn').forEach(x=>x.classList.remove('active'));el.classList.add('active');const manager=document.getElementById('productManager');const mainPanel=document.querySelector('.content > .panel');if(manager)manager.style.display=tab==='products'?'block':'none';if(mainPanel)mainPanel.style.display=tab==='products'?'none':'block';if(tab==='products'){document.getElementById('pageTitle').textContent=adminLang==='ru'?'Товары':adminLang==='uz'?'Mahsulotlar':'Products';document.getElementById('pageDesc').textContent=adminLang==='ru'?'Управление фотографиями товаров':adminLang==='uz'?'Mahsulot rasmlarini boshqarish':'Manage product photos';document.getElementById('tableTitle').textContent='';document.getElementById('search').value='';loadProductOptions();return;}let titles={orders:[at('ordersTitle'),at('ordersDesc2'),at('latest')],users:[at('usersTitle'),at('usersDesc'),at('registeredClients')],tickets:[at('ticketsTitle'),at('ticketsDesc'),at('supportTickets')]};document.getElementById('pageTitle').textContent=titles[tab][0];document.getElementById('pageDesc').textContent=titles[tab][1];document.getElementById('tableTitle').textContent=titles[tab][2];document.getElementById('search').value='';renderTable()}
 function esc(s){return String(s??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function renderTable(){let q=document.getElementById('search').value.toLowerCase(),data=current==='orders'?serverOrders:read(current);data=data.filter(x=>JSON.stringify(x).toLowerCase().includes(q));let rows='';
+function renderTable(){let q=document.getElementById('search').value.toLowerCase(),data=current==='orders'?serverOrders:current==='users'?serverUsers:read(current);data=data.filter(x=>JSON.stringify(x).toLowerCase().includes(q));let rows='';
 if(current==='orders'){rows=data.map(x=>{let actions=x.status==='Ожидает подтверждения'?`<button onclick="updateOrderStatus('${esc(x.orderId)}','confirm')">Подтвердить</button> <button onclick="updateOrderStatus('${esc(x.orderId)}','reject')">Отклонить</button>`:x.status==='Подтверждён'?`<button onclick="updateOrderStatus('${esc(x.orderId)}','cancel')">Отменить</button>`:'';return `<tr><td><b>${esc(x.orderId)}</b><small>${esc(new Date(x.date).toLocaleString('ru-RU'))}</small></td><td><b>${esc(x.customer?.name||'Гость')}</b></td><td>${esc(x.phone)}<small>${esc(x.address)}<br>${esc(x.location||at('noLocation'))}</small></td><td>${(x.items||[]).map(i=>`${esc(i.name)} × ${esc(i.qty)}`).join('<br>')}<small>${esc(x.comment||at('noComment'))}</small></td><td><b>${money(x.total)}</b><small><span class="pill">${esc(x.status)}</span></small></td><td>${actions}</td></tr>`}).join('');}
-if(current==='users'){rows=data.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.age)} ${at('years')}</td><td>${esc(x.date)}</td><td><span class="pill">${at('clientStatus')}</span></td></tr>`).join('');}
+if(current==='users'){rows=data.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.phone||'—')}</td><td>${esc(x.createdAt?new Date(x.createdAt).toLocaleDateString('ru-RU'):'—')}</td><td><span class="pill">${at('clientStatus')}</span></td></tr>`).join('');}
 if(current==='tickets'){rows=data.map(x=>`<tr><td><b>${esc(x.name)}</b><small>${esc(x.date)}</small></td><td>${esc(x.phone)}</td><td>${esc(x.message)}</td><td><a href="https://t.me/V3ni_V1diV1ci" target="_blank">${at('contact')}</a></td></tr>`).join('');}
 if(!rows){document.getElementById('table').innerHTML=`<div class="empty">${at('empty')}</div>`;return}
-let heads=current==='orders'?`<th>${at('request')}</th><th>${at('client')}</th><th>${at('delivery')}</th><th>${at('items')}</th><th>${at('amount')}</th><th>Действия</th>`:current==='users'?`<th>${at('name')}</th><th>${at('age')}</th><th>${at('date')}</th><th>${at('status')}</th>`:`<th>${at('client')}</th><th>${at('phone')}</th><th>${at('message')}</th><th>${at('action')}</th>`;
+let heads=current==='orders'?`<th>${at('request')}</th><th>${at('client')}</th><th>${at('delivery')}</th><th>${at('items')}</th><th>${at('amount')}</th><th>Действия</th>`:current==='users'?`<th>${at('name')}</th><th>${at('phone')}</th><th>${at('date')}</th><th>${at('status')}</th>`:`<th>${at('client')}</th><th>${at('phone')}</th><th>${at('message')}</th><th>${at('action')}</th>`;
 document.getElementById('table').innerHTML=`<table><thead><tr>${heads}</tr></thead><tbody>${rows}</tbody></table>`}
 
 async function updateOrderStatus(orderId,action){
@@ -144,9 +144,26 @@ async function loadServerOrders(){
         serverOrders=Array.isArray(result)?result:[];
         if(current==='orders')renderTable();
         stats();
+        await loadServerUsers();
     }catch(error){
         console.error(error);
         alert('Не удалось загрузить заказы: '+error.message);
+    }
+}
+
+async function loadServerUsers(){
+    const key=sessionStorage.getItem('et_admin_key');
+    if(!key)return;
+    try{
+        const response=await fetch(API_URL+'/api/users',{headers:{'x-admin-key':key}});
+        const result=await response.json();
+        if(!response.ok)throw new Error(result.error||'Ошибка загрузки клиентов');
+        serverUsers=Array.isArray(result)?result:[];
+        if(current==='users')renderTable();
+        stats();
+    }catch(error){
+        console.error('Users loading failed:',error);
+        alert('Не удалось загрузить клиентов: '+error.message);
     }
 }
 

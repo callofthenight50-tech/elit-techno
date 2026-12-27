@@ -32,6 +32,15 @@ const orderSchema = new mongoose.Schema({
 
 const Order = mongoose.model('Order', orderSchema);
 
+const userSchema = new mongoose.Schema({
+    name: { type: String, required: true, trim: true },
+    phone: { type: String, trim: true, default: '' },
+    address: { type: String, trim: true, default: '' }
+}, { timestamps: true });
+
+const User = mongoose.model('User', userSchema);
+
+
 
 app.get('/', (req, res) => {
     res.json({
@@ -241,6 +250,42 @@ app.get('/api/orders', async (req, res) => {
 
         const orders = await Order.find().sort({ date: -1 });
         res.json(orders);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Регистрация клиента
+app.post('/api/users', async (req, res) => {
+    try {
+        const { name, phone, address } = req.body;
+
+        if (!name || !name.trim()) {
+            return res.status(400).json({ error: 'Имя обязательно' });
+        }
+
+        const user = await User.create({
+            name: name.trim(),
+            phone: String(phone || '').trim(),
+            address: String(address || '').trim()
+        });
+
+        res.status(201).json(user);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Получить клиентов (требуется административный ключ)
+app.get('/api/users', async (req, res) => {
+    try {
+        const adminKey = process.env.ADMIN_API_KEY;
+        if (!adminKey || req.headers['x-admin-key'] !== adminKey) {
+            return res.status(401).json({ error: 'Unauthorized' });
+        }
+
+        const users = await User.find().sort({ createdAt: -1 });
+        res.json(users);
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
