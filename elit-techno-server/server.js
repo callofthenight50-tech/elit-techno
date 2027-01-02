@@ -18,6 +18,7 @@ const Product = mongoose.model('Product', productSchema);
 
 const orderSchema = new mongoose.Schema({
     orderId: { type: String, required: true, unique: true },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     date: { type: Date, default: Date.now },
     status: { type: String, default: 'Ожидает подтверждения' },
     customer: { type: Object, default: {} },
@@ -53,7 +54,7 @@ app.get('/', (req, res) => {
 // Создать заказ с серверной проверкой товаров
 app.post('/api/orders', async (req, res) => {
     try {
-        const { orderId, items, customer, phone, address, location, comment, currency } = req.body;
+        const { orderId, userId, items, customer, phone, address, location, comment, currency } = req.body;
 
         if (!Array.isArray(items) || items.length === 0) {
             return res.status(400).json({ error: 'Корзина пуста' });
@@ -85,7 +86,6 @@ app.post('/api/orders', async (req, res) => {
             if (!Number.isFinite(price) || price < 0) {
                 return res.status(400).json({ error: 'Некорректная цена товара' });
             }
-
             checkedItems.push({
                 id: productId,
                 name: product.name,
@@ -98,6 +98,7 @@ app.post('/api/orders', async (req, res) => {
 
         const order = await Order.create({
             orderId: 'ET-' + Date.now() + '-' + Math.floor(Math.random() * 10000),
+            userId: userId || null,
             items: checkedItems,
             total,
             customer: customer || {},
@@ -249,6 +250,21 @@ app.get('/api/orders', async (req, res) => {
         }
 
         const orders = await Order.find().sort({ date: -1 });
+        res.json(orders);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+// Получить заказы конкретного клиента
+app.get('/api/orders/user/:userId', async (req, res) => {
+    try {
+        const { userId } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(userId)) {
+            return res.status(400).json({ error: 'Некорректный ID клиента' });
+        }
+
+        const orders = await Order.find({ userId }).sort({ date: -1 });
         res.json(orders);
     } catch (err) {
         res.status(500).json({ error: err.message });

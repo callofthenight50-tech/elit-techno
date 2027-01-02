@@ -747,8 +747,29 @@ function renderCartScreen(){
  host.innerHTML=`<div class="screen-head"><h1>${t('cart')}</h1><span class="textlink">${items.reduce((n,[,q])=>n+q,0)} ${lang==='ru'?'тов.':lang==='uz'?'dona':'items'}</span></div>${items.length?`<div class="screen-cart-list">${items.map(([id,n])=>{const p=products.find(x=>x.id===Number(id));return `<article class="screen-cart-item"><img src="${p.img}" alt="${p.name}"><div><h3>${p.brand} ${p.name}</h3><small>${fmt(p.price)}</small><div class="qty" style="margin-top:8px"><button onclick="changeScreenQty(${p.id},-1)">−</button><b>${n}</b><button onclick="changeScreenQty(${p.id},1)">＋</button></div></div><b>${fmt(p.price*n)}</b></article>`}).join('')}</div><div class="screen-total"><span>${t('total')}</span><span>${fmt(total)}</span></div><button class="screen-primary" onclick="checkout()">${t('checkout')}</button>`:`<div class="profile-card empty"><div class="empty-ico">${ICON.bag}</div><h2>${t('emptyCart')}</h2><p>${lang==='ru'?'Выберите товары в каталоге — они появятся здесь.':lang==='uz'?'Katalogdan mahsulot tanlang — ular shu yerda paydo bo‘ladi.':'Choose products in the catalog and they will appear here.'}</p><button class="screen-primary" onclick="navigateScreen('catalog')">${t('catalog')}</button></div>`}`;
 }
 function changeScreenQty(id,d){changeQty(id,d);renderCartScreen()}
-function renderProfileScreen(){
- const host=document.getElementById('profileScreen');const u=JSON.parse(localStorage.getItem('et_current')||'{}');const orders=getOrders().filter(o=>{const cu=o.customer||{};return (u.phone&&o.phone===u.phone)||(u.name&&cu.name===u.name)||(u.firstName&&cu.firstName===u.firstName)||(u.id&&cu.id===u.id)});
+async function renderProfileScreen(){
+ const host=document.getElementById('profileScreen');
+ const u=JSON.parse(localStorage.getItem('et_current')||'{}');
+ let orders=[];
+
+ if(u._id){
+  try{
+   const response=await fetch(API_URL+'/api/orders/user/'+encodeURIComponent(u._id));
+   if(!response.ok)throw new Error('Orders loading failed');
+   const serverOrders=await response.json();
+   orders=serverOrders.map(o=>({...o,id:o.orderId||o.id}));
+  }catch(err){
+   console.error('Orders loading failed:',err);
+  }
+ }else{
+  orders=getOrders().filter(o=>{
+   const cu=o.customer||{};
+   return (u.phone&&o.phone===u.phone)||
+    (u.name&&cu.name===u.name)||
+    (u.firstName&&cu.firstName===u.firstName)||
+    (u.id&&cu.id===u.id);
+  });
+ }
  const title=lang==='ru'?'Профиль':lang==='uz'?'Profil':'Profile';
  host.innerHTML=`<div class="screen-head"><h1>${title}</h1></div><div class="profile-card"><form onsubmit="saveProfile(event)"><div class="profile-grid"><div class="field"><label>${lang==='ru'?'Имя':lang==='uz'?'Ism':'First name'}</label><input name="firstName" value="${escapeHtml(u.firstName||u.name||'')}" required></div><div class="field"><label>${lang==='ru'?'Фамилия':lang==='uz'?'Familiya':'Last name'}</label><input name="lastName" value="${escapeHtml(u.lastName||'')}"></div><div class="field"><label>${t('phone')}</label><input name="phone" type="tel" value="${escapeHtml(u.phone||'')}" required></div><div class="field"><label>${t('address')}</label><input name="address" value="${escapeHtml(u.address||'')}"></div></div><button class="screen-primary" type="submit">${lang==='ru'?'Сохранить профиль':lang==='uz'?'Profilni saqlash':'Save profile'}</button></form></div><div class="screen-head"><h2 style="font-size:22px;margin:0">${lang==='ru'?'История заказов':lang==='uz'?'Buyurtmalar tarixi':'Order history'}</h2></div>${orders.length?orders.map(o=>`<article class="order-card"><h3>${escapeHtml(o.id||'Заказ')}</h3><p>${escapeHtml(o.date||'')} · ${fmt(o.total||0)}</p><p>${(o.items||[]).map(it=>`${escapeHtml(it.name)} × ${it.qty}`).join('<br>')}</p><span class="order-status">${escapeHtml(o.status|| (lang==='ru'?'Ожидает подтверждения':lang==='uz'?'Tasdiqlash kutilmoqda':'Awaiting confirmation'))}</span></article>`).join(''):`<div class="profile-card"><p>${lang==='ru'?'Заказов пока нет. После оформления они появятся здесь.':lang==='uz'?'Hozircha buyurtmalar yo‘q. Rasmiylashtirilgandan so‘ng shu yerda ko‘rinadi.':'No orders yet. Your orders will appear here after checkout.'}</p></div>`}`;
 }
@@ -810,6 +831,7 @@ async function submitOrder(e){
  localStorage.setItem('et_current',JSON.stringify(customer));
  const order={
   orderId:'ET-'+Date.now().toString().slice(-7),
+  userId:customer._id || null,
   customer,phone:customer.phone,address:customer.address,
   location:String(f.get('location')||''),
   comment:String(f.get('comment')||''),
